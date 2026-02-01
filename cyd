@@ -1,0 +1,916 @@
+esphome:
+  name: cyd
+  friendly_name: CYD
+  on_boot:
+    - delay: 5s
+    - lvgl.widget.hide: boot_screen
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: "G+jJB0k/14KPlFakVnHFvf8jndy3faLVdKpzqHH6iDk="
+  on_client_connected:
+    - if:
+        condition:
+          lambda: 'return (0 == client_info.find("Home Assistant "));'
+        then:
+          - lvgl.widget.show: lbl_hastatus            # Mostra lo stato del client connesso
+  on_client_disconnected:
+    - if:
+        condition:
+          lambda: 'return (0 == client_info.find("Home Assistant "));'
+        then:
+          - lvgl.widget.hide: lbl_hastatus            # Nasconde lo stato del client
+
+ota:
+  - platform: esphome
+    password: "4033892c3b9fbca2d50fd8272902355b"
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Cyd Fallback Hotspot"
+    password: "D2TkKEcNps0m"
+
+captive_portal:
+
+# Immagini da utilizzare per le icone e lo schermo
+image:
+  - file: https://esphome.io/_static/favicon-512x512.png
+    id: boot_logo             # Logo iniziale
+    resize: 200x200
+    type: RGB565
+    transparency: chroma_key
+
+  - file: mdi:transmission-tower-export
+    id: prelievo_icon         # Icona per prelievo rete
+    resize: 30x30
+    type: BINARY
+    transparency: chroma_key
+
+  - file: mdi:transmission-tower-import
+    id: immissione_icon       # Icona per immissione rete
+    resize: 30x30
+    type: BINARY
+    transparency: chroma_key
+
+  - file: mdi:home-lightning-bolt-outline
+    id: home_pow_icon         # Icona per consumo casa
+    resize: 30x30
+    type: BINARY
+    transparency: chroma_key
+
+  - file: mdi:solar-panel
+    id: produzione_icon       # Icona per produzione solare
+    resize: 30x30
+    type: BINARY
+    transparency: chroma_key
+
+  - file: mdi:battery
+    id: accumulo_icon         # Icona per batteria
+    resize: 30x30   
+    type: BINARY
+    transparency: chroma_key
+
+
+font:
+  - file: "arial.ttf"
+    id: arialfont
+    size: 25
+  - file: "arial.ttf"
+    id: font_bold
+    size: 20
+  - file: "arial.ttf"
+    id: font_regular
+    size: 16
+
+  - file: "webfont.ttf"
+    id: battery_icons_30
+    size: 30                # Dimensione del font in punti
+    bpp: 4                  # Bits per pixel per una maggiore qualità
+    glyphs: [               # Icone batteria utilizzate
+      "\U000F007A",     # mdi-battery-10
+      "\U000F007B",     # mdi-battery-20
+      "\U000F007C",     # mdi-battery-30
+      "\U000F007D",     # mdi-battery-40
+      "\U000F007E",     # mdi-battery-50
+      "\U000F007F",     # mdi-battery-60
+      "\U000F0080",     # mdi-battery-70
+      "\U000F0081",     # mdi-battery-80
+      "\U000F0082",     # mdi-battery-90
+      "\U000F0079",     # mdi-battery (full)
+      "\U000F008E",     # mdi-battery-outline
+      "\U000F0091",     # mdi-battery-unknown
+    ]
+  - file: "webfont.ttf"
+    id: mdi_42
+    size: 42
+    bpp: 4
+    glyphs: [
+      "\U000F0335", # mdi-lightbulb
+      "\U000F0336", # mdi-lightbulb-outline
+      ]
+
+spi:
+  - id: tft                 # SPI x Lo Schemro TFT
+    clk_pin: GPIO14
+    mosi_pin: GPIO13
+    miso_pin:
+      number: 12
+      ignore_strapping_warning: true
+
+  - id: touch               # SPI x Il Touch Controller
+    clk_pin: GPIO25
+    mosi_pin: GPIO32
+    miso_pin: GPIO39
+
+output:
+  - platform: ledc
+    pin: GPIO21             # Pin Per Retroilluminazione LCD
+    id: backlight_pwm
+
+  - platform: ledc
+    id: output_red
+    pin: GPIO4              # Pin Per Rosso
+    inverted: true
+
+  - platform: ledc
+    id: output_green
+    pin: GPIO16             # Pin Per Verde
+    inverted: true
+
+  - platform: ledc
+    id: output_blue
+    pin: GPIO17             # Pin Per Blu
+    inverted: true
+
+light:
+  - platform: monochromatic   # Monocromatica
+    output: backlight_pwm
+    name: Display Backlight   # Controlla la retroilluminazione
+
+    restore_mode: ALWAYS_ON   # Mantieni Sempre Acceso
+    id: display_backlight
+
+  - platform: rgb             # Set up the LED on the back 
+    name: LED
+    id: led
+    red: output_red
+    green: output_green
+    blue: output_blue
+    restore_mode: ALWAYS_OFF  # Mantieni Sempre Spento
+
+# sensor:
+#   - platform: adc
+#     pin: 34
+#     name: "Brightness"
+#     update_interval: 60s
+
+# Setup the ili9xxx platform
+# Display is used as 240x320 by default so we rotate it to 0°
+display:
+  - platform: ili9xxx
+    model: ILI9342
+    id: yellow_screen
+    spi_id: tft
+    cs_pin:
+      number: 15
+      ignore_strapping_warning: true
+    dc_pin:
+      number:  2
+      ignore_strapping_warning: true
+    invert_colors: false
+    auto_clear_enabled: false
+    update_interval: never
+    transform:
+      mirror_x: true
+      mirror_y: true
+      swap_xy: true
+
+    dimensions:
+      height: 240
+      width: 320
+# Configurazione del touchscreen
+touchscreen:
+  - platform: xpt2046
+    id: yellow_touchscreen
+    spi_id: touch
+    cs_pin: GPIO33
+    interrupt_pin: GPIO36
+    update_interval: 50ms
+    threshold: 400
+    calibration:
+      x_min: 300
+      x_max: 3900
+      y_min: 200
+      y_max: 3700
+    transform:
+      mirror_x: true
+      mirror_y: true
+      swap_xy: true
+
+    on_release:
+      - if:
+          condition: lvgl.is_paused
+          then:
+            - logger.log: "LVGL resuming"
+            - lvgl.resume:
+            - lvgl.widget.redraw:
+            - light.turn_on: display_backlight
+
+# ============================()=============================== 
+number:
+  - platform: template
+    name: LVGL Screen timeout
+    optimistic: true
+    id: display_timeout
+    unit_of_measurement: "s"
+    initial_value: 45
+    restore_value: true
+    min_value: 10
+    max_value: 180
+    step: 5
+    mode: box
+# ============================()=============================== 
+
+
+# Configurazione LVGL per temi e stili personalizzati
+lvgl:
+
+  on_idle:
+    timeout: !lambda "return (id(display_timeout).state * 1000);"
+    then:
+      - logger.log: "LVGL is idle"
+      - light.turn_off: display_backlight
+      - lvgl.pause:
+  theme:
+    label:
+      text_font: montserrat_16  # Font personalizzato per tutte le etichette
+    button:
+      bg_color: 0x2F8CD8        # Colore di sfondo del bottone
+      bg_grad_color: 0x005782   # Gradiente sfondo
+      bg_grad_dir: VER          # Direzione gradiente verticale
+      bg_opa: COVER             # Opacità sfondo al 100%
+      border_color: 0x0077b3    # Colore del bordo
+      border_width: 1           # Spessore del bordo
+      text_color: 0xFFFFFF      # Colore del testo
+      pressed:                  # Stile bottone premuto
+        bg_color: 0x006699
+        bg_grad_color: 0x00334d
+      checked:                  # Stile bottone selezionato
+        bg_color: 0x1d5f96
+        bg_grad_color: 0x03324A
+        text_color: 0xfff300
+    buttonmatrix:
+      bg_opa: TRANSP            # Sfondo trasparente
+      border_color: 0x0077b3
+      border_width: 0
+      text_color: 0xFFFFFF
+      pad_all: 0                # Nessun padding
+      items:                    # Stile pulsanti in matrice
+        bg_color: 0x2F8CD8
+        bg_grad_color: 0x005782
+        bg_grad_dir: VER
+        bg_opa: COVER
+        border_color: 0x0077b3
+        border_width: 1
+        text_color: 0xFFFFFF
+        text_font: montserrat_16  # Font pulsanti
+        pressed:
+          bg_color: 0x006699
+          bg_grad_color: 0x00334d
+        checked:
+          bg_color: 0x1d5f96
+          bg_grad_color: 0x03324A
+          text_color: 0x005580
+    switch:
+      bg_color: 0xC0C0C0        # Colore base switch
+      bg_grad_color: 0xb0b0b0   # Gradiente sfondo
+      bg_grad_dir: VER
+      bg_opa: COVER
+      checked:                  # Stile switch attivo
+        bg_color: 0x1d5f96
+        bg_grad_color: 0x03324A
+      knob:                     # Stile della manopola
+        bg_color: 0xFFFFFF
+        bg_grad_color: 0xC0C0C0
+        bg_grad_dir: VER
+        bg_opa: COVER
+    slider:
+      border_width: 1
+      border_opa: 15%           # Opacità bordo
+      bg_color: 0xcccaca        # Colore base slider
+      bg_opa: 15%
+      indicator:                # Indicatore valore slider
+        bg_color: 0x1d5f96
+        bg_grad_color: 0x03324A
+        bg_grad_dir: VER
+        bg_opa: COVER
+      knob:                     # Manopola slider
+        bg_color: 0x2F8CD8
+        bg_grad_color: 0x005782
+        bg_grad_dir: VER
+        bg_opa: COVER
+        border_color: 0x0077b3
+        border_width: 1
+        text_color: 0xFFFFFF
+
+  style_definitions:
+    - id: header_footer
+      bg_color: 0x2F8CD8                               # Colore di sfondo intestazione/piedipagina
+      bg_grad_color: 0x005782
+      bg_grad_dir: VER
+      bg_opa: COVER
+      border_opa: TRANSP
+      radius: 0                                        # Angoli quadrati
+      pad_all: 0
+      pad_row: 0
+      pad_column: 0
+      border_color: 0x0077b3                           # Colore del bordo
+      text_color: 0xFFFFFF                             # Colore testo
+      width: 100%                                      # Larghezza piena
+      height: 30                                       # Altezza fissa
+
+  top_layer:
+    widgets:
+      - buttonmatrix:                                  # Menu di navigazione nella parte inferiore dello schermo
+          align: bottom_mid                            # Posizionato al centro in basso
+          styles: header_footer                        # Stile definito per l'intestazione/piedipagina
+          pad_all: 0                                   # Nessun padding
+          outline_width: 0                             # Larghezza del contorno
+          id: top_layer
+          items:                                       # Elementi del menu
+            styles: header_footer
+          rows:                                        # Configurazione dei pulsanti
+            - buttons:
+              - id: page_prev                          # Pulsante pagina precedente
+                text: "\uF053"                         # Icona per pagina precedente
+                on_press:
+                  then:
+                    lvgl.page.previous:                # Azione per mostrare la pagina precedente
+              - id: page_home                          # Pulsante per la pagina principale
+                text: "\uF015"                         # Icona per home
+                on_press:
+                  then:
+                    lvgl.page.show: main_page          # Azione per mostrare la pagina principale
+              - id: page_next                          # Pulsante pagina successiva
+                text: "\uF054"                         # Icona per pagina successiva
+                on_press:
+                  then:
+                    lvgl.page.next:                    # Azione per mostrare la pagina successiva
+      - label:
+          text: "\uF1EB"
+          id: lbl_hastatus
+          hidden: true
+          align: top_right
+          x: -2
+          y: 7
+          text_align: right
+          text_color: 0xFFFFFF                        # Colore bianco
+      - obj:
+          id: boot_screen
+          x: 0
+          y: 0
+          width: 100%
+          height: 100%
+          bg_color: 0xffffff
+          bg_opa: COVER
+          radius: 0
+          pad_all: 0
+          border_width: 0
+          widgets:
+            - image:
+                align: CENTER
+                src: boot_logo
+                y: -40
+            - spinner:
+                align: CENTER
+                y: 95
+                height: 50
+                width: 50
+                spin_time: 1s
+                arc_length: 60deg
+                arc_width: 8
+                indicator:
+                  arc_color: 0x18bcf2
+                  arc_width: 8
+          on_press:
+            - lvgl.widget.hide: boot_screen
+  pages:
+    - id: main_page                                    # Pagina principale
+      widgets:
+        - obj:
+            align: TOP_MID
+            styles: header_footer
+            widgets:
+              - label:
+                  text: "My Smart Home Dashboard"
+                  align: CENTER
+                  text_align: CENTER
+                  text_color: 0xFFFFFF
+
+        # Produzione Solare (In Alto a SX)
+        - label:                                       # Etichetta per Produzione Solare
+            text: "Solar"
+            x: 10                                      # Posizione orizzontale
+            y: 30                                      # Posizione verticale
+            text_color: orange                         # Colore arancione
+            text_font: montserrat_20                   # Font dimensione 20
+        - label:                                       # Valore della produzione solare
+            id: produzione_value
+            text: ".... W"
+            x: 10
+            y: 60
+            text_font: montserrat_16                   # Font dimensione 16
+        - image:                                       # Icona per produzione solare
+            id: produzione_image
+            src: produzione_icon
+            x: 120
+            y: 30
+        - bar:                                         # Grafico della produzione solare
+            id: produzione_bar
+            x: 10
+            y: 90
+            width: 140                                 # Larghezza barra
+            height: 20                                 # Altezza barra
+            min_value: 0                               # Valore minimo
+            max_value: 5                            # Valore massimo
+            bg_color: orange                           # Colore sfondo arancione
+
+        # Consumo RETE ENEL (In Alto a DX)
+        - label:                                       # Etichetta per Rete
+            text: "Grid"
+            x: 170
+            y: 30
+            text_color: blue                           # Colore blu
+            text_font: montserrat_20
+        - label:                                       # Valore di rete
+            id: grid_value
+            text: ".... W"
+            x: 170
+            y: 60
+            text_font: montserrat_16
+        - image:                                       # Icona per immissione/prelievo rete
+            id: grid_image
+            src: immissione_icon
+            x: 280
+            y: 30
+        - bar:                                         # Grafico rete
+            id: grid_bar
+            x: 170
+            y: 90
+            width: 140
+            height: 20
+            min_value: 0                           # Valore minimo (negativo per prelievo)
+            max_value: 15                            # Valore massimo (positivo per immissione)
+            bg_color: blue                             # Colore blu
+
+        # Consumo Casa (In Basso a SX)
+        - label:                                       # Etichetta per Consumo Casa
+            text: "Home"
+            x: 10
+            y: 120
+            text_color: red                            # Colore rosso
+            text_font: montserrat_20
+        - label:                                       # Valore consumo casa
+            id: user_value
+            text: ".... W"
+            x: 10
+            y: 150
+            text_font: montserrat_16
+        - image:                                       # Icona per consumo casa
+            id: user_image
+            src: home_pow_icon
+            x: 120
+            y: 120
+        - bar:                                         # Grafico consumo casa
+            id: user_bar
+            x: 10
+            y: 180
+            width: 140
+            height: 20
+            min_value: -400                               # Valore minimo
+            max_value: 5000                            # Valore massimo
+            bg_color: red                              # Colore rosso
+
+        # Batteria (In Basso a DX)
+        - label:                                      # Etichetta per Batteria
+            text: "Battery"
+            x: 170
+            y: 120
+            text_color: green
+            text_font: montserrat_20                   # Font dimensione 20
+        - label:                                       # Valore della batteria
+            id: accumulo_value
+            text: ".... W"
+            x: 170
+            y: 150
+            text_font: montserrat_16                   # Font dimensione 16
+        - label:                                       # Icona batteria dinamica
+            id: accumulo_image
+            text_font: battery_icons_30                # Font per icone batteria
+            text_color: orange                         # Colore icona arancione
+            text: "\U000F0091"                         # Icona iniziale (mdi-battery-unknown)
+            x: 280
+            y: 120
+        - bar:                                         # Grafico stato batteria
+            id: accumulo_bar
+            x: 170
+            y: 180
+            width: 140                                 # Larghezza barra
+            height: 20                                 # Altezza barra
+            min_value: 0                           # Valore minimo (scarica)
+            max_value: 600                            # Valore massimo (ricarica)
+            bg_color: green                            # Colore verde
+
+    - id: room_page
+      widgets:
+        - obj:
+            align: TOP_MID
+            styles: header_footer
+            widgets:
+              - label:
+                  text: "Lights Switch"
+                  align: CENTER
+                  text_align: CENTER
+                  text_color: 0xFFFFFF
+        - button:
+            x: 110
+            y: 40
+            width: 90
+            height: 50
+            checkable: true
+            id: btn_lightbulb
+            widgets:
+              - label:
+                  id: lbl_lightbulb
+                  align: CENTER
+                  text_font: mdi_42
+                  text: "\U000F0336" # mdi-lightbulb-outline
+            on_short_click:
+              - homeassistant.action:
+                  action: switch.toggle
+                  data:
+                    entity_id: switch.light
+        - button:
+            x: 10
+            y: 140
+            width: 90
+            height: 50
+            checkable: true
+            id: btn_lightbulb_2
+            widgets:
+              - label:
+                  id: lbl_lightbulb_2
+                  align: CENTER
+                  text_font: mdi_42
+                  text: "\U000F0336" # mdi-lightbulb-outline
+            on_short_click:
+              - homeassistant.action:
+                  action: switch.toggle
+                  data:
+                    entity_id: switch.lightsswitch_relay_1
+        - button:
+            x: 110
+            y: 140
+            width: 90
+            height: 50
+            checkable: true
+            id: btn_lightbulb_3
+            widgets:
+              - label:
+                  id: lbl_lightbulb_3
+                  align: CENTER
+                  text_font: mdi_42
+                  text: "\U000F0336" # mdi-lightbulb-outline
+            on_short_click:
+              - homeassistant.action:
+                  action: switch.toggle
+                  data:
+                    entity_id: switch.lightsswitch_relay_2
+    - id: meter_page
+      widgets:
+        - obj:
+            align: TOP_MID
+            styles: header_footer
+            widgets:
+              - label:
+                  text: "Heater Switch"
+                  align: CENTER
+                  text_align: CENTER
+                  text_color: 0xFFFFFF
+
+        - obj:
+            height: 240
+            width: 160
+            align: TOP_RIGHT
+            y: -18
+            bg_color: 0xFFFFFF
+            border_width: 0
+            pad_all: 14
+            widgets:
+              - meter:
+                  height: 100%
+                  width: 100%
+                  border_width: 0
+                  align: TOP_RIGHT
+                  bg_opa: TRANSP
+                  scales:
+                    - range_from: -15
+                      range_to: 35
+                      angle_range: 180
+                      ticks:
+                        count: 70
+                        width: 1
+                        length: 31
+                      indicators:
+                        - tick_style:
+                            start_value: -15
+                            end_value: 35
+                            color_start: 0x3399ff
+                            color_end: 0xffcc66
+                    - range_from: -150
+                      range_to: 350
+                      angle_range: 180
+                      ticks:
+                        count: 0
+                      indicators:
+                        - line:
+                            id: temperature_needle
+                            width: 8
+                            r_mod: 2
+                            value: -150
+              - obj: # to cover the middle part of meter indicator line
+                  height: 123
+                  width: 123
+                  radius: 73
+                  y: 30
+
+                  align: CENTER
+                  border_width: 0
+                  pad_all: 0
+                  bg_color: 0xFFFFFF
+              - label:
+                  id: temperature_text
+                  text: "--.-°C"
+                  align: CENTER
+                  y: -26
+              - label:
+                  text: "Upstairs"
+                  align: CENTER
+                  y: -6
+        - obj:
+            height: 240
+            width: 160
+            align: top_left
+            y: -18
+            bg_color: 0xFFFFFF
+            border_width: 0
+            pad_all: 14
+            widgets:
+              - meter:
+                  height: 100%
+                  width: 100%
+                  border_width: 0
+                  align: top_left
+                  bg_opa: TRANSP
+                  scales:
+                    - range_from: -15
+                      range_to: 35
+                      angle_range: 180
+                      ticks:
+                        count: 70
+                        width: 1
+                        length: 31
+                      indicators:
+                        - tick_style:
+                            start_value: -15
+                            end_value: 35
+                            color_start: 0x3399ff
+                            color_end: 0xffcc66
+                    - range_from: -150
+                      range_to: 350
+                      angle_range: 180
+                      ticks:
+                        count: 0
+                      indicators:
+                        - line:
+                            id: temperature_needle2
+                            width: 8
+                            r_mod: 2
+                            value: -150
+              - obj: # to cover the middle part of meter indicator line
+                  height: 123
+                  width: 123
+                  radius: 73
+                  y: 30
+                  align: CENTER
+                  border_width: 0
+                  pad_all: 0
+                  bg_color: 0xFFFFFF
+              - label:
+                  id: temperature_text2
+                  text: "--.-°C"
+                  align: CENTER
+                  y: -26
+              - label:
+                  text: "Downstairs"
+                  align: CENTER
+                  y: -6                   
+  buffer_size: 0.6                                    
+
+# ============================================================ 
+#               Home Assistant Sensor Probing
+# ============================()===============================
+text_sensor:
+  - platform: homeassistant
+    id: ts_remote_light
+    entity_id: switch.light
+    on_value:
+      then:
+        - lvgl.widget.update:
+            id: btn_lightbulb
+            state:
+              checked: !lambda return (0 == x.compare(std::string{"on"}));
+              disabled: !lambda return ((0 == x.compare(std::string{"unavailable"})) or (0 == x.compare(std::string{"unknown"})));
+        - lvgl.label.update:
+            id: lbl_lightbulb
+            text: !lambda |-
+              static char buf[10];
+              std::string icon;
+              if (0 == x.compare(std::string{"on"})) {
+                  icon = "\U000F0335";
+              } else {
+                  icon = "\U000F0336";
+              }
+              snprintf(buf, sizeof(buf), "%s", icon.c_str());
+              return buf;
+  - platform: homeassistant
+    id: ts_remote_light_2
+    entity_id: switch.lightsswitch_relay_1
+    on_value:
+      then:
+        - lvgl.widget.update:
+            id: btn_lightbulb_2
+            state:
+              checked: !lambda return (0 == x.compare(std::string{"on"}));
+              disabled: !lambda return ((0 == x.compare(std::string{"unavailable"})) or (0 == x.compare(std::string{"unknown"})));
+        - lvgl.label.update:
+            id: lbl_lightbulb_2
+            text: !lambda |-
+              static char buf[10];
+              std::string icon;
+              if (0 == x.compare(std::string{"on"})) {
+                  icon = "\U000F0335";
+              } else {
+                  icon = "\U000F0336";
+              }
+              snprintf(buf, sizeof(buf), "%s", icon.c_str());
+              return buf;
+  - platform: homeassistant
+    id: ts_remote_light_3
+    entity_id: switch.lightsswitch_relay_2
+    on_value:
+      then:
+        - lvgl.widget.update:
+            id: btn_lightbulb_3
+            state:
+              checked: !lambda return (0 == x.compare(std::string{"on"}));
+              disabled: !lambda return ((0 == x.compare(std::string{"unavailable"})) or (0 == x.compare(std::string{"unknown"})));
+        - lvgl.label.update:
+            id: lbl_lightbulb_3
+            text: !lambda |-
+              static char buf[10];
+              std::string icon;
+              if (0 == x.compare(std::string{"on"})) {
+                  icon = "\U000F0335";
+              } else {
+                  icon = "\U000F0336";
+              }
+              snprintf(buf, sizeof(buf), "%s", icon.c_str());
+              return buf;
+sensor:            
+  - platform: homeassistant                             # Sensore di produzione solare
+    id: sensor_produzione
+    entity_id: sensor.myenergi_my_home_grid_export_today
+    on_value:
+      - lvgl.label.update:                              # Aggiorna etichetta Produzione Solare
+          id: produzione_value
+          text: !lambda 'return ("+" + String((float)id(sensor_produzione).state) + " kW").c_str();'
+      - lvgl.bar.update:                                # Aggiorna barra Produzione Solare
+          id: produzione_bar
+          value: !lambda 'return (int)id(sensor_produzione).state;'
+  
+  - platform: homeassistant                             # Sensore per immissione/prelievo dalla rete
+    id: sensor_grid
+    entity_id: sensor.myenergi_my_home_grid_import_today
+    on_value:
+      - lvgl.label.update:                              # Aggiorna etichetta Rete
+          id: grid_value
+          text: !lambda |-
+            auto gr_value = id(sensor_grid).state;
+            if (gr_value > 0) {
+              return ("+" + String((float)gr_value) + " KW ").c_str();
+            } else if (gr_value == 0){
+              return ("~" + String("0 W (Stand-By)")).c_str();
+            } else {
+              return (String((int)gr_value) + " W ($ Comp)").c_str();
+            }
+      - lvgl.bar.update:                                # Aggiorna barra Rete
+          id: grid_bar
+          value: !lambda 'return (int)id(sensor_grid).state;'
+
+  - platform: homeassistant                             # Sensore di consumo casa
+    id: sensor_user
+    entity_id: sensor.myenergi_my_home_home_consumption
+    on_value:
+      - lvgl.label.update:                              # Aggiorna etichetta Consumo Casa
+          id: user_value
+          text: !lambda 'return (String((int)id(sensor_user).state) + " W").c_str();'
+      - lvgl.bar.update:                                # Aggiorna barra Consumo Casa
+          id: user_bar
+          value: !lambda 'return (int)id(sensor_user).state;'
+
+  - platform: homeassistant                             # Sensore di accumulo batteria
+    id: sensor_accumulo
+    entity_id: sensor.audi_q4_e_tron_range
+    on_value:
+      - lvgl.label.update:                              # Aggiorna etichetta Batteria
+          id: accumulo_value
+          text: !lambda |-
+            auto acc_value = id(sensor_accumulo).state;
+            if (acc_value > 0) {
+              return ("+" + String((int)acc_value) + " KM ").c_str();
+            } else if (acc_value == 0){
+              return ("~" + String("0 W (Stand-By)")).c_str();
+            } else {
+              return (String((int)acc_value) + " W (Scaric)").c_str();
+            }
+      - lvgl.bar.update:                                # Aggiorna barra Batteria
+          id: accumulo_bar
+          value: !lambda 'return (int)id(sensor_accumulo).state;'
+
+  - platform: homeassistant                             # Percentuale di carica batteria
+    id: solare_battery_percentage
+    entity_id: sensor.audi_q4_e_tron_primary_engine_percent
+    on_value:
+      - lvgl.label.update:                              # Aggiorna icona batteria
+          id: accumulo_image
+          text: !lambda |-
+            static char buf[10];
+            std::string icon;
+            int x = (int)id(solare_battery_percentage).state;
+            if (x == 100) {
+              icon = "\U000F0079";                      // mdi-battery (full)
+            } else if (x > 90) {
+              icon = "\U000F0082";                      // mdi-battery-90
+            } else if (x > 80) {
+              icon = "\U000F0081";                      // mdi-battery-80
+            } else if (x > 70) {
+              icon = "\U000F0080";                      // mdi-battery-70
+            } else if (x > 60) {
+              icon = "\U000F007F";                      // mdi-battery-60
+            } else if (x > 50) {
+              icon = "\U000F007E";                      // mdi-battery-50
+            } else if (x > 40) {
+              icon = "\U000F007D";                      // mdi-battery-40
+            } else if (x > 30) {
+              icon = "\U000F007C";                      // mdi-battery-30
+            } else if (x > 20) {
+              icon = "\U000F007B";                      // mdi-battery-20
+            } else if (x > 10) {
+              icon = "\U000F007A";                      // mdi-battery-10
+            } else if (x > 0) {
+              icon = "\U000F008E";                      // mdi-battery-outline
+            } else {
+              icon = "\U000F0091";                      // mdi-battery-unknown
+            }
+            snprintf(buf, sizeof(buf), "%s", icon.c_str());
+            return buf;
+
+      - lvgl.label.update:                              # Aggiorna colore dell'icona in base alla carica
+          id: accumulo_image
+          text_color: !lambda |-
+            int r = 0, g = 0, b = 0;
+            int x = (int)id(solare_battery_percentage).state;
+            if (x < 50) {
+              r = 255;                                  // Rosso aumenta sotto il 50%
+              g = (int)(5.1 * x);                       // Verde proporzionale alla carica
+            } else {
+              g = 255;                                  // Verde massimo sopra il 50%
+              r = (int)(510 - 5.1 * x);                 // Rosso diminuisce sopra il 50%
+            }
+            lv_color_t color = lv_color_make(r, g, b);  // Converte in colore LVGL
+            return color;
